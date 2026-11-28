@@ -1,0 +1,26 @@
+[
+  {
+    "name": "1-title.jpg",
+    "query": "?shot=title&seed=20261128",
+    "holdMs": 450,
+    "caption": "Title screen: the name, the how-to-play and the 8-crystal goal"
+  },
+  {
+    "name": "2-mine.jpg",
+    "query": "?shot=mine&seed=20261128",
+    "holdMs": 350,
+    "caption": "A jetty on the lake with its middle span mined out and blocks set"
+  },
+  {
+    "name": "3-flip.jpg",
+    "query": "?shot=flip&seed=20261128",
+    "holdMs": 350,
+    "caption": "Caught mid-flip over the void: gravity anchor UP and the fall card"
+  },
+  {
+    "name": "4-ceiling.jpg",
+    "query": "?shot=ceiling&seed=20261128",
+    "holdMs": 350,
+    "caption": "Upside down on the sky isle, the green ground isle overhead"
+  }
+]

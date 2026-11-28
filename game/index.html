@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GRAVITY ISLES — a voxel sandbox with a twist</title>
+<meta name="description" content="GRAVITY ISLES: a first-person voxel sandbox on two floating islands, where a gravity well turns you upside down. Mine, build, and gather eight crystals across both isles.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#080b14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23080b14'/%3E%3Cpath d='M8 1l5 4v6l-5 4-5-4V5z' fill='%235ff2d0'/%3E%3Cpath d='M8 4l2.5 2v4L8 12 5.5 10V6z' fill='%23b9ffe9'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --ink: #080b14;
+    --deep: #111a2e;
+    --teal: #5ff2d0;
+    --mint: #b9ffe9;
+    --gold: #ffcf6b;
+    --violet: #b79bff;
+    --rose: #ff8fb0;
+    --glass: rgba(11, 18, 32, 0.72);
+    --line: rgba(150, 255, 230, 0.28);
+    --font: "Trebuchet MS", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: #eafff8; font-family: var(--font); }
+  #stage { position: fixed; inset: 0; }
+  canvas#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+
+  /* ---------- loading ---------- */
+  #loading {
+    position: fixed; inset: 0; display: grid; place-items: center; z-index: 40;
+    background: radial-gradient(circle at 50% 40%, #1a2744 0%, #080b14 70%);
+    transition: opacity .5s ease; letter-spacing: .22em; font-size: 13px; color: var(--teal);
+  }
+  #loading.gone { opacity: 0; pointer-events: none; }
+  .spinner { width: 34px; height: 34px; margin: 0 auto 18px; border: 2px solid rgba(95,242,208,.2); border-top-color: var(--teal); border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- HUD ---------- */
+  #hud { position: absolute; inset: 0; pointer-events: none; z-index: 10; opacity: 0; transition: opacity .3s; }
+  #hud.on { opacity: 1; }
+  .panel {
+    background: linear-gradient(160deg, rgba(16, 26, 46, .86), rgba(9, 14, 26, .76));
+    border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(190,255,240,.08);
+    backdrop-filter: blur(6px);
+  }
+  #objective { position: absolute; top: 18px; left: 18px; padding: 12px 16px 13px; min-width: 286px; }
+  #objective .kicker { font-size: 10px; letter-spacing: .26em; color: var(--teal); opacity: .85; }
+  #objective .title { font-size: 15px; letter-spacing: .2em; font-weight: 700; margin: 4px 0 8px; color: #f2fffb; }
+  #crystalLine { font-size: 15px; font-weight: 700; color: var(--gold); letter-spacing: .06em; display: flex; align-items: center; gap: 8px; }
+  #crystalLine .shard { width: 12px; height: 16px; background: linear-gradient(180deg, #e9fff8, var(--teal) 55%, #2f9d92); clip-path: polygon(50% 0, 100% 34%, 78% 100%, 22% 100%, 0 34%); box-shadow: 0 0 10px rgba(95,242,208,.8); }
+  #islandLine { margin-top: 5px; font-size: 12px; color: #b9d9d0; }
+  #islandLine b { color: var(--mint); font-weight: 600; }
+  #shardLine { margin-top: 7px; display: flex; align-items: center; gap: 7px; font-size: 9.5px; letter-spacing: .13em; color: #9fc9bf; }
+  #shardLine[hidden] { display: none; }
+  #shardArrow { display: inline-block; color: var(--gold); font-size: 13px; line-height: 1; text-shadow: 0 0 8px rgba(255,207,107,.55); transition: transform .18s ease; }
+  #scoreLine { margin-top: 9px; display: flex; gap: 18px; font-size: 12px; color: #cfe8e0; border-top: 1px solid rgba(150,255,230,.14); padding-top: 9px; }
+  #scoreLine b { display: block; font-size: 20px; color: #fff; letter-spacing: .02em; }
+  #scoreLine span { display: block; font-size: 9px; letter-spacing: .2em; color: var(--teal); opacity: .8; margin-top: 2px; }
+
+  #gravWrap { position: absolute; top: 18px; right: 18px; text-align: right; }
+  #gravPill {
+    display: inline-flex; align-items: center; gap: 11px; padding: 10px 18px 10px 14px; border-radius: 40px;
+    background: linear-gradient(180deg, rgba(28,52,66,.9), rgba(10,20,30,.86));
+    border: 1px solid rgba(95,242,208,.5); box-shadow: 0 0 22px rgba(95,242,208,.16);
+    transition: all .35s ease; letter-spacing: .18em; font-size: 15px; font-weight: 700;
+  }
+  #gravPill.up { border-color: rgba(183,155,255,.75); box-shadow: 0 0 26px rgba(183,155,255,.35); background: linear-gradient(180deg, rgba(48,36,76,.92), rgba(18,12,34,.9)); color: #efe8ff; }
+  #gravArrow { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: rgba(95,242,208,.16); color: var(--teal); font-size: 15px; transition: transform .45s cubic-bezier(.2,.9,.2,1.3), background .3s, color .3s; }
+  #gravPill.up #gravArrow { transform: rotate(180deg); background: rgba(183,155,255,.18); color: var(--violet); }
+  #gravSub { margin-top: 6px; font-size: 10px; letter-spacing: .16em; color: #91b8b0; }
+
+  #playerBar { position: absolute; left: 18px; bottom: 18px; padding: 8px 13px; font-size: 11px; letter-spacing: .1em; color: #a9cfc6; }
+  #playerBar b { color: #eafff8; font-variant-numeric: tabular-nums; }
+  #seedTag { position: absolute; right: 18px; bottom: 18px; padding: 8px 13px; font-size: 10px; letter-spacing: .12em; color: #8fb5ad; }
+
+  #hotbar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 7px; pointer-events: auto; }
+  .slot {
+    width: 68px; height: 76px; border-radius: 10px; padding: 6px; cursor: pointer;
+    background: linear-gradient(180deg, rgba(18,29,48,.88), rgba(8,13,24,.9));
+    border: 1px solid rgba(150,255,230,.18); position: relative; transition: transform .12s, border-color .18s, box-shadow .18s;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  .slot:hover { transform: translateY(-3px); border-color: rgba(150,255,230,.5); }
+  .slot.active { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal), 0 0 18px rgba(95,242,208,.28); transform: translateY(-5px); }
+  .slot canvas { width: 50px; height: 50px; border-radius: 7px; image-rendering: pixelated; }
+  .slot .key { position: absolute; top: 3px; left: 5px; font-size: 9px; color: var(--teal); opacity: .85; }
+  .slot .label { font-size: 8.5px; letter-spacing: .07em; color: #cdeee6; white-space: nowrap; }
+
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%,-50%); opacity: .9; transition: transform .12s ease; }
+  #crosshair::before, #crosshair::after { content: ""; position: absolute; background: rgba(235,255,250,.85); box-shadow: 0 0 4px rgba(0,0,0,.8); }
+  #crosshair::before { left: 50%; top: 2px; width: 2px; height: 18px; transform: translateX(-50%); }
+  #crosshair::after { top: 50%; left: 2px; height: 2px; width: 18px; transform: translateY(-50%); }
+  /* The crosshair turns gold on a block in reach, so the player knows a click
+     will land before spending it. */
+  #crosshair.hit::before, #crosshair.hit::after { background: var(--gold); }
+  #crosshair.aim { transform: translate(-50%,-50%) scale(1.18); }
+
+  #toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font-size: 14px; letter-spacing: .16em; color: var(--mint); text-shadow: 0 2px 12px rgba(0,0,0,.7); opacity: 0; transition: opacity .25s, transform .25s; text-align: center; white-space: nowrap; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(-6px); }
+
+  #hint { position: absolute; left: 50%; bottom: 108px; transform: translateX(-50%); font-size: 11px; letter-spacing: .12em; color: #9fc9bf; opacity: .8; text-align: center; }
+  #flash { position: absolute; inset: 0; background: radial-gradient(circle, rgba(140,255,235,.05), rgba(120,90,255,.35)); opacity: 0; pointer-events: none; }
+  #flash.go { animation: flash .5s ease-out; }
+  @keyframes flash { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* ---------- title / end screens ---------- */
+  .screen { position: absolute; inset: 0; z-index: 20; display: none; opacity: 0; transition: opacity .35s ease; }
+  .screen.on { display: grid; opacity: 1; }
+  #title { place-items: center; background: radial-gradient(ellipse at 50% 46%, rgba(12,22,40,.08) 0%, rgba(7,11,20,.74) 62%, rgba(4,7,13,.93) 100%); }
+  #titleInner { text-align: center; max-width: 880px; padding: 24px; transform: translateY(-2vh); }
+  .eyebrow { font-size: 10.5px; letter-spacing: .42em; color: var(--teal); opacity: .9; margin-bottom: 14px; }
+  .logo { font-size: clamp(52px, 9vw, 116px); line-height: .88; font-weight: 900; letter-spacing: .06em; margin: 0;
+    display: flex; flex-direction: column; align-items: center; }
+  .logo-line { display: block; white-space: nowrap;
+    background: linear-gradient(180deg, #f4fffb 0%, #b9ffe9 38%, #5ff2d0 62%, #3c9c94 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 6px 26px rgba(95,242,208,.28)) drop-shadow(0 2px 3px rgba(0,0,0,.65)); }
+  /* The second word is lit from the other side: the sky isle, held upside down.
+     The background shorthand resets background-clip, so it is set again here. */
+  .logo-line.inverted { letter-spacing: .2em;
+    background-image: linear-gradient(0deg, #f4fffb 0%, #c9c0ff 42%, #8f7dff 68%, #4f3f9e 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 6px 26px rgba(143,125,255,.32)) drop-shadow(0 2px 3px rgba(0,0,0,.65));
+  }
+  .tagline { margin: 18px auto 26px; font-size: 14px; letter-spacing: .2em; color: #d7f3ea; text-transform: uppercase; }
+  .tagline em { color: var(--gold); font-style: normal; }
+  .howto { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 26px; }
+  .card { width: 168px; padding: 13px 14px; text-align: left; border-radius: 12px; background: rgba(12,20,35,.7); border: 1px solid rgba(150,255,230,.16); }
+  .card .big { font-size: 13px; color: var(--mint); letter-spacing: .1em; margin-bottom: 5px; font-weight: 700; }
+  .card .small { font-size: 10.5px; line-height: 1.5; color: #a9c9c1; }
+  .goal { font-size: 12px; color: #ffdf9e; letter-spacing: .08em; margin-bottom: 26px; }
+  .goal b { color: #fff0c4; }
+  .btn {
+    pointer-events: auto; cursor: pointer; border: 0; border-radius: 12px; padding: 16px 54px;
+    font-family: var(--font); font-size: 16px; font-weight: 800; letter-spacing: .26em; color: #062019;
+    background: linear-gradient(180deg, #c9ffe9, #5ff2d0 55%, #2fbcae);
+    box-shadow: 0 10px 30px rgba(45,190,170,.34), inset 0 1px 0 #ffffff;
+    transition: transform .14s, box-shadow .2s, filter .2s;
+  }
+  .btn:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 14px 40px rgba(45,190,170,.46), inset 0 1px 0 #fff; filter: brightness(1.06); }
+  .btn:active { transform: translateY(1px) scale(.99); }
+  /* Keyboard focus gets its own ring: the title and end cards are reachable
+     with Tab, and a bright outline on a dark card is the only cue there is. */
+  .btn:focus-visible, .slot:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+  .foot { margin-top: 18px; font-size: 10px; letter-spacing: .14em; color: #7fa39b; }
+  .foot b { color: #b7e6da; }
+
+  #pause, #dead, #won { place-items: center; background: rgba(5,8,15,.72); backdrop-filter: blur(3px); }
+  /* A fall should still show the isles caught mid-flip behind the message, so
+     the fall card drops to the bottom of the frame instead of covering them. */
+  #dead { place-items: end center; padding-bottom: 22px; background: rgba(5,8,15,.28); backdrop-filter: blur(1px); }
+  #dead .modal { padding: 20px 32px 18px; }
+  #dead .modal h2 { font-size: 30px; margin-bottom: 4px; }
+  #dead .modal p { margin-bottom: 14px; font-size: 12px; }
+  #dead .stats { margin-bottom: 16px; }
+  #dead .stat b { font-size: 24px; }
+  #dead .modal .sub { margin-top: 10px; }
+  .modal { width: min(560px, 88vw); padding: 34px 38px 30px; text-align: center; border-radius: 18px;
+    background: linear-gradient(165deg, rgba(20,32,54,.96), rgba(8,13,24,.97)); border: 1px solid rgba(150,255,230,.22);
+    box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+  .modal .kicker { font-size: 10px; letter-spacing: .34em; color: var(--teal); margin-bottom: 10px; }
+  .modal h2 { margin: 0 0 8px; font-size: 38px; letter-spacing: .06em; }
+  .modal.dead h2 { color: var(--rose); }
+  .modal.won h2 { color: var(--gold); }
+  .modal p { margin: 0 0 22px; color: #b9d6ce; font-size: 13px; line-height: 1.6; letter-spacing: .02em; }
+  .stats { display: flex; justify-content: center; gap: 28px; margin: 0 0 26px; }
+  .stat b { display: block; font-size: 30px; color: #fff; }
+  .stat span { font-size: 9px; letter-spacing: .22em; color: var(--teal); }
+  .modal .btn { padding: 13px 40px; font-size: 13px; }
+  .modal .sub { margin-top: 16px; font-size: 10px; color: #77978f; letter-spacing: .12em; }
+
+  @media (max-height: 640px) {
+    .howto { display: none; }
+    .tagline { margin-bottom: 16px; }
+    #objective { transform: scale(.9); transform-origin: top left; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="view" aria-label="GRAVITY ISLES: a voxel world with two islands and gravity that flips"></canvas>
+
+  <div id="hud">
+    <div id="objective" class="panel">
+      <div class="kicker">OBJECTIVE</div>
+      <div class="title">GRAVITY ISLES</div>
+      <div id="crystalLine" aria-live="polite"><span class="shard"></span><span id="crystalText">Crystals 0 / 8</span></div>
+      <div id="islandLine">Loading shard signals…</div>
+      <div id="shardLine" hidden><span id="shardArrow">▲</span><span id="shardText">NEAREST SHARD</span></div>
+      <div id="scoreLine">
+        <div><b id="scoreVal">0</b><span>SCORE</span></div>
+        <div><b id="placedVal">0</b><span>BLOCKS SET</span></div>
+        <div><b id="bonusVal">0</b><span>SKY BONUS</span></div>
+      </div>
+    </div>
+
+    <div id="gravWrap">
+      <div id="gravPill" aria-live="polite"><span id="gravArrow">↓</span><span id="gravText">DOWN</span></div>
+      <div id="gravSub">GRAVITY ANCHOR</div>
+    </div>
+
+    <div id="playerBar" class="panel">POS <b id="coordText">0, 0, 0</b></div>
+    <div id="seedTag" class="panel">SEED <b id="seedVal">—</b></div>
+    <div id="hotbar"></div>
+    <div id="crosshair"></div>
+    <div id="toast"></div>
+    <div id="hint">WASD move · Shift sprint · mouse look · hold LMB to mine · hold RMB to build · 1–7 blocks · Space jump · walk into a shard or well to flip gravity</div>
+    <div id="flash"></div>
+  </div>
+
+  <div id="title" class="screen on">
+    <div id="titleInner">
+      <div class="eyebrow">A VOXEL SANDBOX WITH A TWIST</div>
+      <h1 class="logo"><span class="logo-line">GRAVITY</span><span class="logo-line inverted">ISLES</span></h1>
+      <div class="tagline">Two islands. One held upside down. <em>Gravity obeys the shards.</em></div>
+      <div class="howto">
+        <div class="card"><div class="big">MOVE &amp; LOOK</div><div class="small">WASD to walk, mouse to look, Space to jump. Click to capture the mouse.</div></div>
+        <div class="card"><div class="big">MINE &amp; BUILD</div><div class="small">Left click breaks a block. Right click sets one. 1–7 pick what you carry.</div></div>
+        <div class="card"><div class="big">FLIP</div><div class="small">Step into a gravity well or take a shard: you fall the other way.</div></div>
+      </div>
+      <div class="goal">Gather <b>8 gravity crystals</b> — 4 under the sky isle, 4 on the green ground. Build across <b>both</b> islands.</div>
+      <button id="playBtn" class="btn" aria-keyshortcuts="Enter">PLAY</button>
+      <div class="foot">Click PLAY or press Enter · Own blocks, own textures, own sounds · <b>seed <span id="titleSeed">—</span></b></div>
+    </div>
+  </div>
+
+  <div id="pause" class="screen">
+    <div class="modal">
+      <div class="kicker">PAUSED</div>
+      <h2>Gravity waits</h2>
+      <p>The isles hold still while you are away. Click resume to keep building.</p>
+      <button id="resumeBtn" class="btn">RESUME</button>
+      <div class="sub">ESC releases the mouse · click the world or RESUME to keep building</div>
+    </div>
+  </div>
+
+  <div id="dead" class="screen">
+    <div class="modal dead">
+      <div class="kicker">MISSION LOST</div>
+      <h2>You fell</h2>
+      <p>The isles let go and the void took you. Every fall teaches a better route — restart and try a wider bridge.</p>
+      <div class="stats">
+        <div class="stat"><b id="deadCrystals">0</b><span>CRYSTALS</span></div>
+        <div class="stat"><b id="deadScore">0</b><span>SCORE</span></div>
+        <div class="stat"><b id="deadPlaced">0</b><span>BLOCKS SET</span></div>
+      </div>
+      <button id="restartBtn" class="btn" aria-keyshortcuts="R">RESTART</button>
+      <div class="sub">Press R or RESTART — a fresh world generates with a new seed</div>
+    </div>
+  </div>
+
+  <div id="won" class="screen">
+    <div class="modal won">
+      <div class="kicker">ALL EIGHT SHARDS GATHERED</div>
+      <h2>Isles restored</h2>
+      <p>You pulled the last crystal free and the isles found their balance. The sky and the ground are yours to rebuild.</p>
+      <div class="stats">
+        <div class="stat"><b id="wonScore">0</b><span>SCORE</span></div>
+        <div class="stat"><b id="wonPlaced">0</b><span>BLOCKS SET</span></div>
+        <div class="stat"><b id="wonBonus">0</b><span>SKY BONUS</span></div>
+      </div>
+      <button id="againBtn" class="btn" aria-keyshortcuts="R">BUILD AGAIN</button>
+      <div class="sub">Press R or BUILD AGAIN — every run is a fresh world</div>
+    </div>
+  </div>
+
+  <div id="loading"><div><div class="spinner"></div>CARVING THE ISLES</div></div>
+</div>
+
+<noscript>
+  <div style="position:fixed;inset:0;display:grid;place-items:center;background:#080b14;color:#5ff2d0;font:14px/1.6 'Trebuchet MS',sans-serif;letter-spacing:.14em;text-align:center;padding:24px">
+    GRAVITY ISLES needs JavaScript.<br>Turn it on and reload to carve the isles.
+  </div>
+</noscript>
+
+<script src="vendor/three.min.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
